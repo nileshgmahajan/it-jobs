@@ -1,6 +1,6 @@
 """Roj sakali Telegram var: gelya 24 tasat aalelya Fresher jobs cha summary.
 Variable DIGEST_LEVELS (default: fresher). Udaharan: fresher,junior"""
-import datetime as dt, json, os, pathlib
+import datetime as dt, json, os, pathlib, sys
 import requests
 
 D = pathlib.Path(__file__).resolve().parent.parent / "data"
@@ -28,15 +28,24 @@ def build(jobs, now, levels):
         cur += l + "\n\n"
     return msgs + [cur]
 
+def send(tok, chat, text):
+    r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage", timeout=15,
+                      json={"chat_id": chat, "text": text, "disable_web_page_preview": True})
+    print("telegram:", r.status_code, r.text[:200])
+    return r.ok
+
 def main():
     levels = [x.strip().lower() for x in (os.environ.get("DIGEST_LEVELS") or "fresher").split(",") if x.strip()]
     msgs = build(load("jobs.json") + load("jobs_web.json"), dt.datetime.now(dt.timezone.utc), levels)
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    for m in msgs:
-        print(m)
-        if tok and chat:
-            requests.post(f"https://api.telegram.org/bot{tok}/sendMessage", timeout=15,
-                          json={"chat_id": chat, "text": m, "disable_web_page_preview": True})
+    for m in msgs: print(m)
+    if not tok or not chat:
+        sys.exit("ERROR: GitHub Secrets sapdat nahit. TELEGRAM_BOT_TOKEN ani TELEGRAM_CHAT_ID tapasa "
+                 f"(token: {'ahe' if tok else 'NAHI'}, chat id: {'ahe' if chat else 'NAHI'}).")
+    ok = all([send(tok, chat, m) for m in msgs])
+    if not ok:
+        sys.exit("ERROR: Telegram ne message swikarla nahi. Varchi 'telegram:' oli vacha: 401 = token chukicha, "
+                 "400 chat not found = chat id chukicha kinva bot la Start dabla nahi.")
 
 if __name__ == "__main__":
     main()
